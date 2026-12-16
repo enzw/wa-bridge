@@ -22,13 +22,20 @@
       </select>
     </section>
     <section id="login-panel">
-      <p class="terminal-intro">&gt; AUTHENTICATION REQUIRED</p>
+      <p id="auth-intro" class="terminal-intro">&gt; AUTHENTICATION REQUIRED</p>
       <form id="login-form">
         <label for="pin-input">PIN akses</label>
         <input id="pin-input" name="pin" type="password" inputmode="numeric" autocomplete="current-password" minlength="4" maxlength="128" required>
         <button class="primary-button" type="submit">Masuk</button>
         <p id="login-error" class="form-message" role="status" aria-live="polite"></p>
       </form>
+      <section id="pairing-panel" aria-label="Tautkan WhatsApp" style="display: none;">
+        <p id="pairing-status" role="status" aria-live="polite"></p>
+        <p class="pairing-instructions">Buka WhatsApp di HP, pilih Perangkat tertaut &gt; Tautkan perangkat, lalu pindai QR ini.</p>
+        <img id="pairing-qr" alt="QR untuk menautkan WhatsApp">
+        <button id="pairing-request-qr-button" type="button" hidden>Minta QR</button>
+        <button id="pairing-continue-button" type="button">Lanjut tanpa menautkan</button>
+      </section>
     </section>
     <section id="bridge-panel" style="display: none;">
       <p id="status">Menunggu koneksi...</p>

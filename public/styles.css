@@ -109,6 +109,39 @@ select:focus {
   text-align: left;
 }
 
+#pairing-panel {
+  max-width: 360px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.pairing-instructions {
+  color: #667781;
+  color: var(--text-secondary, #667781);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+#pairing-qr {
+  width: 260px;
+  max-width: 100%;
+  display: none;
+  margin: 20px auto 12px;
+  border: 1px solid #d5ded8;
+  border: 1px solid var(--border, #d5ded8);
+  background-color: #ffffff;
+}
+
+#pairing-request-qr-button,
+#pairing-continue-button {
+  width: 100%;
+  margin-top: 8px;
+}
+
+#pairing-request-qr-button[hidden] {
+  display: none;
+}
+
 #login-form label {
   display: block;
   margin-bottom: 8px;

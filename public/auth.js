@@ -1,4 +1,5 @@
 (function () {
+  var authIntro = document.getElementById('auth-intro');
   var loginForm = document.getElementById('login-form');
   var loginPanel = document.getElementById('login-panel');
   var bridgePanel = document.getElementById('bridge-panel');
@@ -7,9 +8,15 @@
   var status = document.getElementById('status');
   var requestQrButton = document.getElementById('request-qr-button');
   var qr = document.getElementById('qr');
+  var pairingPanel = document.getElementById('pairing-panel');
+  var pairingStatus = document.getElementById('pairing-status');
+  var pairingQr = document.getElementById('pairing-qr');
+  var pairingRequestQrButton = document.getElementById('pairing-request-qr-button');
+  var pairingContinueButton = document.getElementById('pairing-continue-button');
   var logoutButton = document.getElementById('logout-button');
   var socket = null;
   var whatsappStatus = 'connecting';
+  var pairingMode = false;
 
   function request(method, url, body, callback) {
     var xhr = new XMLHttpRequest();
@@ -41,14 +48,79 @@
     xhr.send(body ? JSON.stringify(body) : null);
   }
 
-  function showLogin(message) {
+  function showPairing() {
+    pairingMode = true;
     loginPanel.style.display = 'block';
     bridgePanel.style.display = 'none';
+    authIntro.style.display = 'none';
+    loginForm.style.display = 'none';
+    pairingPanel.style.display = 'block';
+  }
+
+  function showBridge() {
+    pairingMode = false;
+    loginPanel.style.display = 'none';
+    bridgePanel.style.display = 'block';
+    pairingPanel.style.display = 'none';
+    if (pairingStatus.textContent) {
+      status.textContent = pairingStatus.textContent;
+    }
+    requestQrButton.hidden =
+      whatsappStatus !== 'connected' && whatsappStatus !== 'disconnected';
+    requestQrButton.textContent =
+      whatsappStatus === 'connected' ? 'Tautkan ulang WhatsApp' : 'Minta QR';
+    requestQrButton.disabled = false;
+    pairingRequestQrButton.hidden = true;
+  }
+
+  function requestQr(button, statusElement, shouldRelink) {
+    if (!socket || button.disabled) return;
+
+    button.disabled = true;
+    statusElement.textContent = shouldRelink
+      ? 'Menyiapkan QR baru...'
+      : 'Meminta QR Code WhatsApp...';
+
+    socket.timeout(60000).emit(
+      'wa:request-qr',
+      { relink: shouldRelink },
+      function (error, response) {
+        if (error || !response || !response.ok) {
+          if (error) {
+            statusElement.textContent =
+              'Permintaan QR gagal. Periksa koneksi, lalu coba lagi.';
+          } else {
+            statusElement.textContent =
+              (response && response.error) || 'Permintaan QR gagal. Coba lagi.';
+          }
+          button.disabled = false;
+          return;
+        }
+
+        if (response.alreadyAvailable) {
+          statusElement.textContent = 'QR Code siap dipindai.';
+        }
+      }
+    );
+  }
+
+  function showLogin(message) {
+    pairingMode = false;
+    loginPanel.style.display = 'block';
+    bridgePanel.style.display = 'none';
+    authIntro.style.display = 'block';
+    loginForm.style.display = 'block';
+    pairingPanel.style.display = 'none';
     loginError.textContent = message || '';
+    pairingStatus.textContent = '';
     pinInput.value = '';
+    whatsappStatus = 'connecting';
     requestQrButton.hidden = true;
+    pairingRequestQrButton.hidden = true;
     qr.removeAttribute('src');
     qr.style.display = 'none';
+    pairingQr.removeAttribute('src');
+    pairingQr.style.display = 'none';
     if (socket) {
       window.WABridgeChat.clear();
       socket.disconnect();
@@ -58,31 +130,53 @@
     }
   }
 
-  function connectBridge() {
+  function connectBridge(showPairingPage) {
     if (socket) return;
 
-    loginPanel.style.display = 'none';
-    bridgePanel.style.display = 'block';
-    status.textContent = 'Menghubungkan ke server...';
+    if (showPairingPage) {
+      showPairing();
+      pairingStatus.textContent = 'Menghubungkan ke WhatsApp...';
+    } else {
+      showBridge();
+      status.textContent = 'Menghubungkan ke server...';
+    }
+
     socket = io();
 
     socket.on('wa:status', function (data) {
-      status.textContent = data.message;
       whatsappStatus = data.status;
-      requestQrButton.hidden =
-        data.status !== 'connected' && data.status !== 'disconnected';
-      requestQrButton.textContent =
-        data.status === 'connected' ? 'Tautkan ulang WhatsApp' : 'Minta QR';
-      requestQrButton.disabled = false;
+      if (pairingMode) {
+        pairingStatus.textContent = data.message;
+        pairingRequestQrButton.hidden = data.status !== 'disconnected';
+        pairingRequestQrButton.disabled = false;
+        if (data.status === 'connected') {
+          pairingMode = false;
+          showBridge();
+        }
+      } else {
+        status.textContent = data.message;
+        requestQrButton.hidden =
+          data.status !== 'connected' && data.status !== 'disconnected';
+        requestQrButton.textContent =
+          data.status === 'connected' ? 'Tautkan ulang WhatsApp' : 'Minta QR';
+        requestQrButton.disabled = false;
+      }
     });
 
     socket.on('wa:qr', function (image) {
       if (image) {
-        qr.src = image;
-        qr.style.display = 'block';
+        if (pairingMode) {
+          pairingQr.src = image;
+          pairingQr.style.display = 'block';
+        } else {
+          qr.src = image;
+          qr.style.display = 'block';
+        }
       } else {
         qr.removeAttribute('src');
         qr.style.display = 'none';
+        pairingQr.removeAttribute('src');
+        pairingQr.style.display = 'none';
       }
     });
 
@@ -92,6 +186,9 @@
       request('GET', '/api/auth/session', null, function (error, response) {
         if (!error && !response.authenticated) {
           showLogin('Sesi berakhir. Silakan masuk kembali.');
+        } else if (pairingMode) {
+          pairingStatus.textContent =
+            'Koneksi realtime gagal. Periksa jaringan, lalu coba lagi.';
         } else {
           status.textContent = 'Koneksi realtime gagal. Periksa jaringan.';
         }
@@ -115,7 +212,7 @@
       }
 
       pinInput.value = '';
-      connectBridge();
+      connectBridge(true);
     });
   });
 
@@ -132,31 +229,20 @@
       return;
     }
 
-    requestQrButton.disabled = true;
-    status.textContent = shouldRelink
-      ? 'Menyiapkan QR baru...'
-      : 'Meminta QR Code WhatsApp...';
+    if (shouldRelink) {
+      showPairing();
+      requestQr(pairingRequestQrButton, pairingStatus, true);
+    } else {
+      requestQr(requestQrButton, status, false);
+    }
+  });
 
-    socket.timeout(60000).emit(
-      'wa:request-qr',
-      { relink: shouldRelink },
-      function (error, response) {
-        if (error || !response || !response.ok) {
-          if (error) {
-            status.textContent = 'Permintaan QR gagal. Periksa koneksi, lalu coba lagi.';
-          } else {
-            status.textContent =
-              (response && response.error) || 'Permintaan QR gagal. Coba lagi.';
-          }
-          requestQrButton.disabled = false;
-          return;
-        }
+  pairingRequestQrButton.addEventListener('click', function () {
+    requestQr(pairingRequestQrButton, pairingStatus, false);
+  });
 
-        if (response.alreadyAvailable) {
-          status.textContent = 'QR Code siap dipindai.';
-        }
-      }
-    );
+  pairingContinueButton.addEventListener('click', function () {
+    if (socket) showBridge();
   });
 
   logoutButton.addEventListener('click', function () {
