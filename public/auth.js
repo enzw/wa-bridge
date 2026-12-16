@@ -5,6 +5,7 @@
   var pinInput = document.getElementById('pin-input');
   var loginError = document.getElementById('login-error');
   var status = document.getElementById('status');
+  var requestQrButton = document.getElementById('request-qr-button');
   var qr = document.getElementById('qr');
   var logoutButton = document.getElementById('logout-button');
   var socket = null;
@@ -44,6 +45,7 @@
     bridgePanel.style.display = 'none';
     loginError.textContent = message || '';
     pinInput.value = '';
+    requestQrButton.hidden = true;
     qr.removeAttribute('src');
     qr.style.display = 'none';
     if (socket) {
@@ -65,6 +67,8 @@
 
     socket.on('wa:status', function (data) {
       status.textContent = data.message;
+      requestQrButton.hidden = data.status !== 'disconnected';
+      requestQrButton.disabled = false;
     });
 
     socket.on('wa:qr', function (image) {
@@ -107,6 +111,30 @@
 
       pinInput.value = '';
       connectBridge();
+    });
+  });
+
+  requestQrButton.addEventListener('click', function () {
+    if (!socket || requestQrButton.disabled) return;
+
+    requestQrButton.disabled = true;
+    status.textContent = 'Meminta QR Code WhatsApp...';
+
+    socket.timeout(10000).emit('wa:request-qr', function (error, response) {
+      if (error || !response || !response.ok) {
+        if (error) {
+          status.textContent = 'Permintaan QR gagal. Periksa koneksi, lalu coba lagi.';
+        } else {
+          status.textContent =
+            (response && response.error) || 'Permintaan QR gagal. Coba lagi.';
+        }
+        requestQrButton.disabled = false;
+        return;
+      }
+
+      if (response.alreadyAvailable) {
+        status.textContent = 'QR Code siap dipindai.';
+      }
     });
   });
 

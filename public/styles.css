@@ -158,6 +158,16 @@ select:focus {
   margin-top: 12px;
 }
 
+#request-qr-button {
+  display: block;
+  width: 100%;
+  margin: 0 auto 12px;
+}
+
+#request-qr-button[hidden] {
+  display: none;
+}
+
 #bridge-panel {
   width: 100%;
 }
