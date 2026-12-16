@@ -40,6 +40,26 @@ test('history builds named, sorted chat summaries with phone fallback', () => {
   );
 });
 
+test('synced chat history lists past contacts without requiring message updates', () => {
+  const store = createChatStore();
+  store.setHistory({
+    chats: [
+      { id: directJid, conversationTimestamp: 12 },
+      { id: '6281000000000@s.whatsapp.net', conversationTimestamp: 20 },
+    ],
+    contacts: [
+      { id: directJid, name: 'Rina' },
+      { id: '6281000000000@s.whatsapp.net', notify: 'Budi' },
+    ],
+  });
+
+  assert.deepEqual(
+    store.getChats().map((chat) => chat.name),
+    ['Budi', 'Rina']
+  );
+  assert.deepEqual(store.getMessages(directJid), []);
+});
+
 test('contacts can be searched and started without an existing chat', () => {
   const store = createChatStore();
   store.updateContacts([

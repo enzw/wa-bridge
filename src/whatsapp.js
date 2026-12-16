@@ -7,9 +7,11 @@ import { downloadMediaMessage } from '@whiskeysockets/baileys/lib/Utils/messages
 
 import { Boom } from '@hapi/boom';
 import QRCode from 'qrcode';
+import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { createChatStore } from './chat-store.js';
 import { createMessageSender } from './message-sender.js';
+import { createQrRequester } from './qr-request.js';
 
 // ==========================================
 // STORAGE
@@ -33,6 +35,8 @@ let waQr = null;
 let reconnectTimer = null;
 let waSocket = null;
 let waIo = null;
+let waConnectionPromise = null;
+let waLoggedOut = false;
 
 // ==========================================
 // HELPER
@@ -59,15 +63,30 @@ const sendMessage = createMessageSender({
 // WHATSAPP CONNECTION
 // ==========================================
 
-export async function connectWhatsApp(io) {
+export function connectWhatsApp(io, options) {
   waIo = io;
+  if (waConnectionPromise) return waConnectionPromise;
+  if (waSocket) return Promise.resolve(waSocket);
+
+  waConnectionPromise = connectWhatsAppOnce(io, options).finally(() => {
+    waConnectionPromise = null;
+  });
+  return waConnectionPromise;
+}
+
+async function connectWhatsAppOnce(io, { resetAuth = false } = {}) {
+  waIo = io;
+  if (resetAuth) {
+    await rm(AUTH_FOLDER, { recursive: true, force: true });
+  }
+
   const { state, saveCreds } =
     await useMultiFileAuthState(AUTH_FOLDER);
 
   const sock = makeWASocket({
     auth: state,
     markOnlineOnConnect: false,
-    syncFullHistory: false,
+    syncFullHistory: true,
   });
   waSocket = sock;
 
@@ -158,6 +177,7 @@ export async function connectWhatsApp(io) {
 
     if (qr) {
       waQr = await QRCode.toDataURL(qr);
+      waLoggedOut = false;
 
       waStatus = {
         status: 'qr',
@@ -170,6 +190,7 @@ export async function connectWhatsApp(io) {
 
     if (connection === 'open') {
       waQr = null;
+      waLoggedOut = false;
 
       waStatus = {
         status: 'connected',
@@ -195,6 +216,7 @@ export async function connectWhatsApp(io) {
 
       const shouldReconnect =
         errorCode !== DisconnectReason.loggedOut;
+      waLoggedOut = !shouldReconnect;
 
       waStatus = {
         status: 'disconnected',
@@ -223,6 +245,40 @@ export async function connectWhatsApp(io) {
   });
 
   return sock;
+}
+
+const requestQr = createQrRequester({
+  getStatus: () => waStatus.status,
+  getQr: () => waQr,
+  connect: async (io) => {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+
+    waQr = null;
+    waStatus = {
+      status: 'connecting',
+      message: 'Meminta QR Code WhatsApp...',
+    };
+    io.emit('wa:qr', null);
+    io.emit('wa:status', waStatus);
+
+    try {
+      await connectWhatsApp(io, { resetAuth: waLoggedOut });
+    } catch (error) {
+      waStatus = {
+        status: 'disconnected',
+        message: 'Gagal meminta QR Code. Coba lagi.',
+      };
+      io.emit('wa:status', waStatus);
+      throw error;
+    }
+  },
+});
+
+export function requestWhatsAppQR(io) {
+  return requestQr(io);
 }
 
 // ==========================================

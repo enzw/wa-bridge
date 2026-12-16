@@ -18,6 +18,7 @@ import {
   getWhatsAppSticker,
   sendWhatsAppImage,
   sendWhatsAppMessage,
+  requestWhatsAppQR,
 } from './whatsapp.js';
 
 // ==========================================
@@ -335,6 +336,18 @@ io.on('connection', (socket) => {
 
   // Kirim daftar chat terbaru.
   socket.emit('wa:chats', getChats());
+
+  socket.on('wa:request-qr', async (acknowledge) => {
+    if (typeof acknowledge !== 'function') return;
+
+    try {
+      const result = await requestWhatsAppQR(io);
+      acknowledge({ ok: true, ...result });
+    } catch (error) {
+      console.error('WhatsApp QR request failed:', error);
+      acknowledge({ ok: false, error: error.message });
+    }
+  });
 });
 
 // ==========================================
