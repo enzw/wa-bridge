@@ -11,11 +11,20 @@
   "author": "",
   "license": "ISC",
   "type": "module",
+  "devEngines": {
+    "packageManager": {
+      "name": "npm",
+      "version": "^11.0.0"
+    }
+  },
   "dependencies": {
     "@hapi/boom": "^10.0.1",
     "@whiskeysockets/baileys": "^7.0.0-rc14",
     "express": "^5.3.0",
     "qrcode": "^1.5.4",
     "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "turbo": "2.11.7"
   }
 }
