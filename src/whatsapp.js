@@ -164,6 +164,8 @@ async function connectWhatsAppOnce(io, { resetAuth = false } = {}) {
   // ========================================
 
   sock.ev.on('connection.update', async (update) => {
+    if (waSocket !== sock) return;
+
     const { connection, lastDisconnect, qr } = update;
 
     if (connection === 'connecting') {
@@ -275,10 +277,50 @@ const requestQr = createQrRequester({
       throw error;
     }
   },
+  relink: async (io) => {
+    const currentSocket = waSocket;
+    if (!currentSocket) {
+      throw new Error('Koneksi WhatsApp tidak tersedia. Coba lagi.');
+    }
+
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+
+    waSocket = null;
+    waQr = null;
+    waLoggedOut = true;
+    waStatus = {
+      status: 'connecting',
+      message: 'Memutuskan sesi WhatsApp untuk meminta QR baru...',
+    };
+    io.emit('wa:qr', null);
+    io.emit('wa:status', waStatus);
+
+    try {
+      await currentSocket.logout();
+      waLoggedOut = true;
+      await connectWhatsApp(io, { resetAuth: true });
+    } catch (error) {
+      try {
+        await currentSocket.end(error);
+      } catch (closeError) {
+        console.error('WhatsApp socket shutdown failed:', closeError);
+      }
+
+      waStatus = {
+        status: 'disconnected',
+        message: 'Gagal menautkan ulang WhatsApp. Coba lagi.',
+      };
+      io.emit('wa:status', waStatus);
+      throw error;
+    }
+  },
 });
 
-export function requestWhatsAppQR(io) {
-  return requestQr(io);
+export function requestWhatsAppQR(io, shouldRelink = false) {
+  return requestQr(io, shouldRelink);
 }
 
 // ==========================================

@@ -12,6 +12,7 @@ test('a QR request reconnects only when WhatsApp is disconnected', async () => {
       assert.equal(requestedIo, io);
       connectCalls += 1;
     },
+    relink: async () => {},
   });
 
   assert.deepEqual(await requestQr(io), { alreadyAvailable: false });
@@ -27,14 +28,31 @@ test('a QR request returns an existing QR without opening another connection', a
     connect: async () => {
       connectCalls += 1;
     },
+    relink: async () => {},
   });
 
   assert.deepEqual(await requestQr({}), { alreadyAvailable: true });
   assert.equal(connectCalls, 0);
 });
 
-test('a QR request does not interrupt connected or connecting sessions', async () => {
-  for (const status of ['connected', 'connecting']) {
+test('a connected WhatsApp session only relinks on an explicit request', async () => {
+  let relinkCalls = 0;
+  const requestQr = createQrRequester({
+    getStatus: () => 'connected',
+    getQr: () => null,
+    connect: async () => {},
+    relink: async () => {
+      relinkCalls += 1;
+    },
+  });
+
+  await assert.rejects(requestQr({}), /WhatsApp sudah terhubung/);
+  assert.deepEqual(await requestQr({}, true), { alreadyAvailable: false });
+  assert.equal(relinkCalls, 1);
+});
+
+test('a relink request cannot replace a disconnected or connecting session', async () => {
+  for (const status of ['disconnected', 'connecting']) {
     let connectCalls = 0;
     const requestQr = createQrRequester({
       getStatus: () => status,
@@ -42,9 +60,12 @@ test('a QR request does not interrupt connected or connecting sessions', async (
       connect: async () => {
         connectCalls += 1;
       },
+      relink: async () => {
+        connectCalls += 1;
+      },
     });
 
-    await assert.rejects(requestQr({}), Error);
+    await assert.rejects(requestQr({}, true), /harus terhubung/);
     assert.equal(connectCalls, 0);
   }
 });

@@ -337,11 +337,15 @@ io.on('connection', (socket) => {
   // Kirim daftar chat terbaru.
   socket.emit('wa:chats', getChats());
 
-  socket.on('wa:request-qr', async (acknowledge) => {
+  socket.on('wa:request-qr', async (options, acknowledge) => {
+    if (typeof options === 'function') {
+      acknowledge = options;
+      options = {};
+    }
     if (typeof acknowledge !== 'function') return;
 
     try {
-      const result = await requestWhatsAppQR(io);
+      const result = await requestWhatsAppQR(io, options?.relink === true);
       acknowledge({ ok: true, ...result });
     } catch (error) {
       console.error('WhatsApp QR request failed:', error);

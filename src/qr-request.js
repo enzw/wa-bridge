@@ -1,6 +1,15 @@
-export function createQrRequester({ getStatus, getQr, connect }) {
-  return async function requestQr(io) {
+export function createQrRequester({ getStatus, getQr, connect, relink }) {
+  return async function requestQr(io, shouldRelink = false) {
     const status = getStatus();
+
+    if (shouldRelink) {
+      if (status !== 'connected') {
+        throw new Error('WhatsApp harus terhubung untuk menautkan ulang.');
+      }
+
+      await relink(io);
+      return { alreadyAvailable: false };
+    }
 
     if (status === 'connected') {
       throw new Error('WhatsApp sudah terhubung.');

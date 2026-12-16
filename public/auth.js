@@ -9,6 +9,7 @@
   var qr = document.getElementById('qr');
   var logoutButton = document.getElementById('logout-button');
   var socket = null;
+  var whatsappStatus = 'connecting';
 
   function request(method, url, body, callback) {
     var xhr = new XMLHttpRequest();
@@ -67,7 +68,11 @@
 
     socket.on('wa:status', function (data) {
       status.textContent = data.message;
-      requestQrButton.hidden = data.status !== 'disconnected';
+      whatsappStatus = data.status;
+      requestQrButton.hidden =
+        data.status !== 'connected' && data.status !== 'disconnected';
+      requestQrButton.textContent =
+        data.status === 'connected' ? 'Tautkan ulang WhatsApp' : 'Minta QR';
       requestQrButton.disabled = false;
     });
 
@@ -117,25 +122,41 @@
   requestQrButton.addEventListener('click', function () {
     if (!socket || requestQrButton.disabled) return;
 
+    var shouldRelink = whatsappStatus === 'connected';
+    if (
+      shouldRelink &&
+      !window.confirm(
+        'Sesi WhatsApp saat ini akan diputus agar QR baru dapat dipindai. Lanjutkan?'
+      )
+    ) {
+      return;
+    }
+
     requestQrButton.disabled = true;
-    status.textContent = 'Meminta QR Code WhatsApp...';
+    status.textContent = shouldRelink
+      ? 'Menyiapkan QR baru...'
+      : 'Meminta QR Code WhatsApp...';
 
-    socket.timeout(10000).emit('wa:request-qr', function (error, response) {
-      if (error || !response || !response.ok) {
-        if (error) {
-          status.textContent = 'Permintaan QR gagal. Periksa koneksi, lalu coba lagi.';
-        } else {
-          status.textContent =
-            (response && response.error) || 'Permintaan QR gagal. Coba lagi.';
+    socket.timeout(60000).emit(
+      'wa:request-qr',
+      { relink: shouldRelink },
+      function (error, response) {
+        if (error || !response || !response.ok) {
+          if (error) {
+            status.textContent = 'Permintaan QR gagal. Periksa koneksi, lalu coba lagi.';
+          } else {
+            status.textContent =
+              (response && response.error) || 'Permintaan QR gagal. Coba lagi.';
+          }
+          requestQrButton.disabled = false;
+          return;
         }
-        requestQrButton.disabled = false;
-        return;
-      }
 
-      if (response.alreadyAvailable) {
-        status.textContent = 'QR Code siap dipindai.';
+        if (response.alreadyAvailable) {
+          status.textContent = 'QR Code siap dipindai.';
+        }
       }
-    });
+    );
   });
 
   logoutButton.addEventListener('click', function () {
